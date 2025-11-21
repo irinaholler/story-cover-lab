@@ -14,13 +14,37 @@ function shuffleArray(array) {
   return shuffled;
 }
 
+// Shuffle array but keep the marked "new" cover at the top
+function shuffleArrayKeepNew(array) {
+  if (array.length <= 1) return array;
+
+  // Find the cover marked as "new"
+  const newCoverIndex = array.findIndex(cover => cover.isNew === true);
+
+  if (newCoverIndex === -1) {
+    // If no cover is marked as new, just shuffle all
+    return shuffleArray(array);
+  }
+
+  // Separate the new cover from the rest
+  const newCover = array[newCoverIndex];
+  const otherCovers = array.filter((_, index) => index !== newCoverIndex);
+
+  // Shuffle the rest
+  const shuffledRest = shuffleArray(otherCovers);
+
+  // Return new cover first, then shuffled rest
+  return [newCover, ...shuffledRest];
+}
+
 function App() {
   const [scrollY, setScrollY] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [visibleCovers, setVisibleCovers] = useState(new Set());
 
-  // Shuffle covers once on mount - different order each page load
-  const shuffledCovers = useMemo(() => shuffleArray(covers), []);
+  // Shuffle covers but keep the one marked as "new" pinned at the top
+  const shuffledCovers = useMemo(() => shuffleArrayKeepNew(covers), []);
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth <= 600);
@@ -34,9 +58,36 @@ function App() {
     };
     window.addEventListener("scroll", handleScroll);
 
+    // Intersection Observer for scroll-triggered animations (especially on mobile)
+    const observerOptions = {
+      root: null,
+      rootMargin: isMobile ? '50px' : '100px', // Trigger earlier on mobile
+      threshold: 0.1,
+    };
+
+    const observerCallback = (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          const coverId = entry.target.getAttribute('data-cover-id');
+          if (coverId) {
+            setVisibleCovers((prev) => new Set(prev).add(coverId));
+          }
+        }
+      });
+    };
+
+    const observer = new IntersectionObserver(observerCallback, observerOptions);
+
+    // Observe all cover cards
+    const coverCards = document.querySelectorAll('.cover-card');
+    coverCards.forEach((card) => {
+      observer.observe(card);
+    });
+
     return () => {
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", checkMobile);
+      observer.disconnect();
     };
   }, [isMobile]);
 
@@ -72,8 +123,8 @@ function App() {
             </h1>
             <p className="hero-tagline">Buchcover, die keine Stockfoto-Kopie sind.</p>
             <p className="hero-description">
-              Dunkel. Klar. Manchmal rockig. Covers, die im Thumbnail funktionieren
-              und gedruckt im Regal trotzdem atmen.
+              Dunkel. Klar. Manchmal rockig. Immer einprägsam.<br />
+              Covers, die im Thumbnail funktionieren und gedruckt im Regal unverwechselbar sind.
             </p>
           </div>
         </div>
@@ -101,33 +152,43 @@ function App() {
           <p className="section-subtitle">Eine Auswahl. Jedes Cover ist eine Antwort auf eine Geschichte.</p>
         </div>
         <div className="covers-gallery">
-          {shuffledCovers.map((cover, idx) => (
-            <article
-              key={cover.id}
-              className="cover-card"
-              style={{ '--delay': idx * 0.15, '--index': idx }}
-            >
-              <div className="cover-card-inner">
-                <div className="cover-visual">
-                  <img
-                    src={cover.image}
-                    alt={`Cover: ${cover.title} von ${cover.author}`}
-                    className="cover-img"
-                  />
-                  <div className="cover-overlay"></div>
-                </div>
-                <div className="cover-details">
-                  <div className="cover-meta">
-                    <span className="cover-genre-tag">{cover.genre}</span>
-                    <span className="cover-role-tag">{cover.role}</span>
+          {shuffledCovers.map((cover, idx) => {
+            const isPinned = cover.isNew === true;
+            return (
+              <article
+                key={cover.id}
+                data-cover-id={cover.id}
+                className={`cover-card ${visibleCovers.has(cover.id) ? 'visible' : ''} ${isPinned ? 'cover-pinned' : ''}`}
+                style={{ '--delay': idx * 0.15, '--index': idx }}
+              >
+                <div className="cover-card-inner">
+                  {isPinned && (
+                    <div className="cover-pin-badge">
+                      <span className="pin-icon">⚡</span>
+                      <span className="pin-label">In Arbeit</span>
+                    </div>
+                  )}
+                  <div className="cover-visual">
+                    <img
+                      src={cover.image}
+                      alt={`Cover: ${cover.title} von ${cover.author}`}
+                      className="cover-img"
+                    />
+                    <div className="cover-overlay"></div>
                   </div>
-                  <h3 className="cover-title">{cover.title}</h3>
-                  <p className="cover-author-name">{cover.author}</p>
-                  <p className="cover-description">{cover.vibe}</p>
+                  <div className="cover-details">
+                    <div className="cover-meta">
+                      <span className="cover-genre-tag">{cover.genre}</span>
+                      <span className="cover-role-tag">{cover.role}</span>
+                    </div>
+                    <h3 className="cover-title">{cover.title}</h3>
+                    <p className="cover-author-name">{cover.author}</p>
+                    <p className="cover-description">{cover.vibe}</p>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -139,7 +200,7 @@ function App() {
             <span className="process-number">01</span>
             <div>
               <h3>Story & Zielgruppe</h3>
-              <p>Du schickst mir Zusammenfassung, Genre, Zielgruppe. Ich lese, wie sich dein Buch anfühlen soll.</p>
+              <p>Aus deiner Zusammenfassung, dem Genre und der Zielgruppe forme ich ein erstes Gefühl dafür, wie dein Buch sich anfühlen soll.</p>
             </div>
           </div>
           <div className="process-item">
@@ -153,7 +214,7 @@ function App() {
             <span className="process-number">03</span>
             <div>
               <h3>Entwurf</h3>
-              <p>1–2 klare Entwürfe statt zehn Varianten-Chaos. Wir schärfen, was sich nach deinem Buch anfühlt.</p>
+              <p>Wir arbeiten mit einer fokussierten Auswahl an Entwürfen und schärfen konsequent das weiter, was sich nach deinem Buch anfühlt.</p>
             </div>
           </div>
           <div className="process-item">
